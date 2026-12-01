@@ -23,6 +23,16 @@ pipeline {
     		}
 	}
 
+	stage('Auditoria de Dependencias') {
+    		steps {
+        	sh '''
+            docker run --rm --user root securedev-app:${BUILD_NUMBER} \
+                sh -c "pip install --no-cache-dir pip-audit && pip-audit -r requirements.txt"
+        	'''
+    		}
+	}
+
+
 
         stage('Despliegue Laboratorio') {
             steps {
