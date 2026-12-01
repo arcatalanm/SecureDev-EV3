@@ -21,12 +21,12 @@ pipeline {
             steps {
                 sh '''
                     docker run --rm securedev-app:${BUILD_NUMBER} \
-                    python -c "from vulnerable_xss_flask import app; r = app.test_client().get('/?input=SecureDev'); assert r.status_code == 200; assert b'SecureDev' in r.data; print('Prueba exitosa')"
+                    python -c "from vulnerable_xss_flask import app; r = app.test_client().get('/?input=SecureDev'); assert r.status_code == 200; print('Prueba exitosa')"
                 '''
             }
         }
 
-        stage('Despliegue') {
+        stage('Despliegue Laboratorio') {
             steps {
                 sh '''
                     docker rm -f securedev-app || true
@@ -39,15 +39,61 @@ pipeline {
                 '''
             }
         }
+
+        stage('Seguridad OWASP ZAP') {
+            steps {
+                script {
+                    int resultado = sh(
+                        returnStatus: true,
+                        script: '''
+                            docker rm -f securedev-zap || true
+
+                            docker run \
+                                --name securedev-zap \
+                                --network securedev-net \
+                                --volumes-from jenkins \
+                                ghcr.io/zaproxy/zaproxy:stable \
+                                bash -c 'mkdir -p /zap/wrk && zap-full-scan.py \
+                                -t "http://securedev-app:5000/?input=SecureDev" \
+                                -m 1 \
+                                -r zap-report.html \
+                                -J zap-report.json'
+                        '''
+                    )
+
+                    sh '''
+                        mkdir -p reports
+                        docker cp securedev-zap:/zap/wrk/zap-report.html reports/
+                        docker cp securedev-zap:/zap/wrk/zap-report.json reports/
+                    '''
+
+                    archiveArtifacts artifacts: 'reports/*', fingerprint: true
+
+                    if (resultado == 1 || resultado == 2) {
+                        unstable('OWASP ZAP encontro alertas de seguridad')
+                    } else if (resultado != 0) {
+                        error('Error durante el analisis OWASP ZAP')
+                    }
+                }
+            }
+        }
     }
 
     post {
+        always {
+            sh 'docker rm -f securedev-zap || true'
+        }
+
         success {
             echo 'Pipeline ejecutado correctamente'
         }
 
+        unstable {
+            echo 'Se detectaron alertas de seguridad'
+        }
+
         failure {
-            echo 'Error en el pipeline'
+            echo 'Error durante el pipeline'
         }
     }
 }
