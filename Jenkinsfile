@@ -17,14 +17,12 @@ pipeline {
             }
         }
 
-        stage('Pruebas') {
-            steps {
-                sh '''
-                    docker run --rm securedev-app:${BUILD_NUMBER} \
-                    python -c "from vulnerable_xss_flask import app; r = app.test_client().get('/?input=SecureDev'); assert r.status_code == 200; print('Prueba exitosa')"
-                '''
-            }
-        }
+	stage('Pruebas') {
+    		steps {
+        		sh 'docker run --rm securedev-app:${BUILD_NUMBER} python -m unittest -			v test_app'
+    		}
+	}
+
 
         stage('Despliegue Laboratorio') {
             steps {
