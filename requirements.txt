@@ -1,3 +1,4 @@
 Flask
 MarkupSafe
 waitress
+prometheus-client
