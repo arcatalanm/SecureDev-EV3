@@ -19,7 +19,7 @@ pipeline {
 
 	stage('Pruebas') {
     		steps {
-        		sh 'docker run --rm securedev-app:${BUILD_NUMBER} python -m unittest -			v test_app'
+        	sh 'docker run --rm securedev-app:${BUILD_NUMBER} python -m unittest -v test_app'
     		}
 	}
 
