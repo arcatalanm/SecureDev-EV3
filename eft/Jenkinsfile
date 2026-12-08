@@ -1,0 +1,46 @@
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        disableConcurrentBuilds()
+    }
+
+    stages {
+        stage('Construccion') {
+            steps {
+                dir('eft') {
+                    sh 'docker build -t securedev-eft:${BUILD_NUMBER} .'
+                }
+            }
+        }
+
+        stage('Pruebas automatizadas') {
+            steps {
+                sh '''
+                    docker run --rm securedev-eft:${BUILD_NUMBER} \
+                    python -m unittest -v test_security
+                '''
+            }
+        }
+
+        stage('Auditoria de dependencias') {
+            steps {
+                sh '''
+                    docker run --rm --user root securedev-eft:${BUILD_NUMBER} \
+                    sh -c "pip install --no-cache-dir pip-audit && pip-audit -r requirements.txt"
+                '''
+            }
+        }
+    }
+
+    post {
+        success {
+            echo 'Pipeline EFT ejecutado correctamente'
+        }
+
+        failure {
+            echo 'Se encontraron errores durante la validacion'
+        }
+    }
+}
