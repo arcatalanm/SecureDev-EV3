@@ -24,14 +24,29 @@ pipeline {
             }
         }
 
-        stage('Auditoria de dependencias') {
-            steps {
-                sh '''
+stage('Auditoria de dependencias') {
+    steps {
+        sh 'mkdir -p reports'
+
+        script {
+            int resultado = sh(
+                returnStatus: true,
+                script: '''
                     docker run --rm --user root securedev-eft:${BUILD_NUMBER} \
-                    sh -c "pip install --no-cache-dir pip-audit && pip-audit -r requirements.txt"
+                    sh -c "pip install --quiet --no-cache-dir pip-audit >&2 && pip-audit -r requirements.txt --format json" \
+                    > reports/pip-audit.json
                 '''
+            )
+
+            archiveArtifacts artifacts: 'reports/pip-audit.json',
+                             fingerprint: true
+
+            if (resultado != 0) {
+                error('Revisar resultado de auditoria de dependencias')
             }
         }
+    }
+}
     }
 
     post {
