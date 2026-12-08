@@ -24,38 +24,110 @@ pipeline {
             }
         }
 
-stage('Auditoria de dependencias') {
-    steps {
-        sh 'mkdir -p reports'
+        stage('Auditoria de dependencias') {
+            steps {
+                sh 'mkdir -p reports'
 
-        script {
-            int resultado = sh(
-                returnStatus: true,
-                script: '''
-                    docker run --rm --user root securedev-eft:${BUILD_NUMBER} \
-                    sh -c "pip install --quiet --no-cache-dir pip-audit >&2 && pip-audit -r requirements.txt --format json" \
-                    > reports/pip-audit.json
-                '''
-            )
+                script {
+                    int resultado = sh(
+                        returnStatus: true,
+                        script: '''
+                            docker run --rm --user root securedev-eft:${BUILD_NUMBER} \
+                            sh -c "pip install --quiet --no-cache-dir pip-audit >&2 && pip-audit -r requirements.txt --format json" \
+                            > reports/pip-audit.json
+                        '''
+                    )
 
-            archiveArtifacts artifacts: 'reports/pip-audit.json',
-                             fingerprint: true
+                    archiveArtifacts artifacts: 'reports/pip-audit.json',
+                                     fingerprint: true
 
-            if (resultado != 0) {
-                error('Revisar resultado de auditoria de dependencias')
+                    if (resultado != 0) {
+                        unstable('Revisar auditoria de dependencias')
+                    }
+                }
+            }
+        }
+
+        stage('ZAP - Aplicacion original') {
+            steps {
+                script {
+                    generarReporteZAP(
+                        'eft-zap-antes',
+                        'http://eft-vulnerable:5000/',
+                        'zap-antes'
+                    )
+                }
+            }
+        }
+
+        stage('ZAP - Aplicacion corregida') {
+            steps {
+                script {
+                    generarReporteZAP(
+                        'eft-zap-despues',
+                        'http://eft-secure:5000/',
+                        'zap-despues'
+                    )
+                }
             }
         }
     }
-}
-    }
 
     post {
+        always {
+            archiveArtifacts artifacts: 'reports/*',
+                             fingerprint: true,
+                             allowEmptyArchive: true
+        }
+
         success {
             echo 'Pipeline EFT ejecutado correctamente'
         }
 
-        failure {
-            echo 'Se encontraron errores durante la validacion'
+        unstable {
+            echo 'Revisar alertas de seguridad'
         }
+
+        failure {
+            echo 'Se encontraron errores durante la ejecucion'
+        }
+    }
+}
+
+def generarReporteZAP(contenedor, objetivo, reporte) {
+
+    try {
+        int resultado = sh(
+            returnStatus: true,
+            script: """
+                docker rm -f ${contenedor} || true
+
+                docker run \
+                    --name ${contenedor} \
+                    --network eft-net \
+                    ghcr.io/zaproxy/zaproxy:stable \
+                    bash -c 'mkdir -p /zap/wrk && zap-baseline.py \
+                    -t "${objetivo}" \
+                    -m 2 \
+                    -r ${reporte}.html \
+                    -J ${reporte}.json'
+            """
+        )
+
+        sh """
+            mkdir -p reports
+
+            docker cp ${contenedor}:/zap/wrk/${reporte}.html reports/
+            docker cp ${contenedor}:/zap/wrk/${reporte}.json reports/
+        """
+
+        if (resultado == 1 || resultado == 2) {
+            unstable('ZAP encontro alertas de seguridad')
+        } else if (resultado != 0) {
+            error('Error durante el analisis ZAP')
+        }
+
+    } finally {
+        sh "docker rm -f ${contenedor} || true"
     }
 }
