@@ -3,3 +3,10 @@ __pycache__/
 .venv/
 .env
 reports/
+
+.env
+.env.*
+*.db
+*.sqlite3
+__pycache__/
+*.pyc
