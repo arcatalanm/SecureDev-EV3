@@ -4,10 +4,19 @@ import secrets
 from contextlib import closing
 from datetime import timedelta
 
+import time
+
+from flask import g, Response
+
+from prometheus_client import (
+    Counter, Histogram, generate_latest,
+    CONTENT_TYPE_LATEST
+)
 from flask import (
     Flask, request, render_template_string,
     session, redirect, url_for, abort
 )
+
 
 from werkzeug.security import check_password_hash
 
